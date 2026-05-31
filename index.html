@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>证书下载</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #202124;
+      --muted: #5f6368;
+      --line: #d7dce2;
+      --paper: #ffffff;
+      --accent: #176b87;
+      --accent-dark: #0f4d62;
+      --bg-a: #f6f8fb;
+      --bg-b: #eef7f4;
+      font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        linear-gradient(135deg, rgba(238, 247, 244, .9), rgba(246, 248, 251, .95)),
+        var(--bg-a);
+    }
+
+    main {
+      width: min(920px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 48px 0;
+    }
+
+    .panel {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+      gap: 28px;
+      align-items: start;
+    }
+
+    .intro {
+      padding-top: 12px;
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font-size: clamp(28px, 4vw, 44px);
+      line-height: 1.15;
+      letter-spacing: 0;
+    }
+
+    p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1.75;
+    }
+
+    form {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 22px;
+      box-shadow: 0 14px 36px rgba(31, 45, 61, .08);
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 700;
+    }
+
+    input {
+      width: 100%;
+      height: 46px;
+      border: 1px solid #b9c2cc;
+      border-radius: 6px;
+      padding: 0 12px;
+      font-size: 17px;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(23, 107, 135, .16);
+    }
+
+    button,
+    .download {
+      width: 100%;
+      min-height: 46px;
+      margin-top: 14px;
+      border: 0;
+      border-radius: 6px;
+      background: var(--accent);
+      color: white;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    button:hover,
+    .download:hover {
+      background: var(--accent-dark);
+    }
+
+    .message {
+      min-height: 24px;
+      margin-top: 12px;
+      color: #9a3412;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .result {
+      display: none;
+      margin-top: 26px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 14px 36px rgba(31, 45, 61, .08);
+    }
+
+    .result header {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+      font-weight: 700;
+    }
+
+    .preview-wrap {
+      padding: 16px;
+      background: #f4f6f8;
+    }
+
+    .preview {
+      width: 100%;
+      max-height: 72vh;
+      object-fit: contain;
+      background: white;
+      display: block;
+    }
+
+    .result footer {
+      padding: 16px;
+    }
+
+    @media (max-width: 760px) {
+      main {
+        padding: 28px 0;
+      }
+
+      .panel {
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
+
+      .intro {
+        padding-top: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="panel">
+      <div class="intro">
+        <h1>证书下载</h1>
+        <p>请输入证书上的姓名，系统会匹配对应证书图片并提供下载。</p>
+      </div>
+
+      <form id="lookupForm" autocomplete="off">
+        <label for="nameInput">姓名</label>
+        <input id="nameInput" name="name" type="text" placeholder="例如：张三" required>
+        <button type="submit">查询证书</button>
+        <div class="message" id="message" role="status" aria-live="polite"></div>
+      </form>
+    </section>
+
+    <section class="result" id="result">
+      <header id="resultTitle"></header>
+      <div class="preview-wrap">
+        <img class="preview" id="preview" alt="证书预览">
+      </div>
+      <footer>
+        <a class="download" id="downloadLink" href="#" download>下载证书</a>
+      </footer>
+    </section>
+  </main>
+
+  <script>
+    const form = document.querySelector("#lookupForm");
+    const input = document.querySelector("#nameInput");
+    const message = document.querySelector("#message");
+    const result = document.querySelector("#result");
+    const resultTitle = document.querySelector("#resultTitle");
+    const preview = document.querySelector("#preview");
+    const downloadLink = document.querySelector("#downloadLink");
+
+    let certificates = [];
+
+    function normalizeName(value) {
+      return value.trim().replace(/\s+/g, "").toLowerCase();
+    }
+
+    async function loadCertificates() {
+      const response = await fetch("./data/certificates.json", { cache: "no-store" });
+      if (!response.ok) {
+        throw new Error("证书名单加载失败");
+      }
+      certificates = await response.json();
+    }
+
+    function findCertificate(name) {
+      const normalized = normalizeName(name);
+      return certificates.find((item) => {
+        const names = [item.name, ...(item.aliases || [])];
+        return names.some((candidate) => normalizeName(candidate) === normalized);
+      });
+    }
+
+    function downloadName(item) {
+      const extensionMatch = item.file.match(/\.[a-z0-9]+$/i);
+      const extension = extensionMatch ? extensionMatch[0] : "";
+      return `${item.name}-证书${extension}`;
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      message.textContent = "";
+      result.style.display = "none";
+
+      const item = findCertificate(input.value);
+      if (!item) {
+        message.textContent = "没有找到这个姓名的证书，请确认姓名是否和证书上一致。";
+        return;
+      }
+
+      resultTitle.textContent = `${item.name} 的证书`;
+      preview.src = item.file;
+      downloadLink.href = item.file;
+      downloadLink.download = downloadName(item);
+      result.style.display = "block";
+    });
+
+    loadCertificates().catch(() => {
+      message.textContent = "证书名单加载失败，请联系管理员。";
+      form.querySelector("button").disabled = true;
+    });
+  </script>
+</body>
+</html>
